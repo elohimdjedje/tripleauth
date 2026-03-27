@@ -1,0 +1,95 @@
+# Wazuh Manager Rules for SecureAuth 
+# Format: Wazuh 4.x custom rules XML
+# Export : copier dans /var/ossec/etc/rules/
+# 
+
+<group name="secureauth,authentication">
+
+ <!-- Base rule: detect SecureAuth log entries -->
+  <rule id="100100" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="event_type">\.+</field>
+    <description>SecureAuth: événement d'authentification détecté</description>
+    <group>secureauth</group>
+  </rule>
+
+ <!-- Successful authentication -->
+  <rule id="100101" level="3">
+    <if_sid>100100</if_sid>
+    <field name="event_type">AUTH_COMPLETE</field>
+    <field name="status">SUCCESS</field>
+    <description>SecureAuth: Authentification MFA-3 réussie pour $(username)</description>
+    <group>authentication_success</group>
+  </rule>
+
+ <!-- Failed login (Factor 1) -->
+  <rule id="100102" level="5">
+    <if_sid>100100</if_sid>
+    <field name="event_type">LOGIN_FAIL</field>
+    <description>SecureAuth: Échec du facteur 1 (login/mot de passe) pour $(username)</description>
+    <group>authentication_failed,secureauth</group>
+  </rule>
+
+ <!-- Brute-force: 3 login failures in 60s -->
+  <rule id="100103" level="10" frequency="3" timeframe="60">
+    <if_matched_sid>100102</if_matched_sid>
+    <same_field>ip_address</same_field>
+    <description>SecureAuth: Attaque brute-force détectée depuis $(ip_address) - 3 échecs en 60s</description>
+    <group>brute_force,authentication_failures,secureauth</group>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+  </rule>
+
+ <!-- Failed OTP (Factor 2) -->
+  <rule id="100104" level="6">
+    <if_sid>100100</if_sid>
+    <field name="event_type">OTP_FAIL</field>
+    <description>SecureAuth: Échec du facteur 2 (OTP) pour $(username)</description>
+    <group>authentication_failed,secureauth</group>
+  </rule>
+
+ <!-- OTP expired -->
+  <rule id="100105" level="4">
+    <if_sid>100104</if_sid>
+    <match>expiré</match>
+    <description>SecureAuth: Code OTP expiré pour $(username)</description>
+    <group>secureauth</group>
+  </rule>
+
+ <!-- Failed voice (Factor 3) -->
+  <rule id="100106" level="7">
+    <if_sid>100100</if_sid>
+    <field name="event_type">VOICE_FAIL</field>
+    <description>SecureAuth: Échec du facteur 3 (phrase vocale) pour $(username)</description>
+    <group>authentication_failed,secureauth</group>
+    <mitre>
+      <id>T1556</id>
+    </mitre>
+  </rule>
+
+ <!-- Logout -->
+  <rule id="100107" level="2">
+    <if_sid>100100</if_sid>
+    <field name="event_type">LOGOUT</field>
+    <description>SecureAuth: Déconnexion de $(username)</description>
+    <group>secureauth</group>
+  </rule>
+
+ <!-- High risk event (any HIGH risk_level) -->
+  <rule id="100108" level="9">
+    <if_sid>100100</if_sid>
+    <field name="risk_level">HIGH</field>
+    <description>SecureAuth: Événement à risque ÉLEVÉ détecté pour $(username) depuis $(ip_address)</description>
+    <group>high_risk,secureauth</group>
+  </rule>
+
+ <!-- New user registration -->
+  <rule id="100109" level="3">
+    <if_sid>100100</if_sid>
+    <field name="event_type">REGISTER</field>
+    <description>SecureAuth: Nouveau compte créé: $(username)</description>
+    <group>secureauth</group>
+  </rule>
+
+</group>

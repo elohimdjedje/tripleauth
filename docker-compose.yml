@@ -1,0 +1,72 @@
+services:
+ # Frontend (Nginx) 
+  frontend:
+    image: nginx:alpine
+    container_name: secureauth-frontend
+    ports:
+      - "80:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+    networks:
+      - secureauth-net
+    restart: unless-stopped
+
+ # Backend (Node.js / Express) 
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: secureauth-backend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://secureauth:secureauth_pass@db:5432/secureauth_db
+      JWT_SECRET: s3cur3Auth_JWT_S3cr3t_2024!
+      JWT_EXPIRES_IN: 1h
+      DEMO_MODE: "false"
+      # EmailJS / Nodemailer (mode réel)
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: 587
+      SMTP_USER: "djedjeauriane0@gmail.com"
+      SMTP_PASS: "yewtkavdrlwqhktx"
+      OTP_TTL_MINUTES: 5
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - secureauth-net
+    restart: unless-stopped
+
+ # Database (PostgreSQL) 
+  db:
+    image: postgres:16-alpine
+    container_name: secureauth-db
+    environment:
+      POSTGRES_DB: secureauth_db
+      POSTGRES_USER: secureauth
+      POSTGRES_PASSWORD: secureauth_pass
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+    networks:
+      - secureauth-net
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U secureauth -d secureauth_db" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+
+
+networks:
+  secureauth-net:
+    driver: bridge
